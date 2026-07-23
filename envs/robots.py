@@ -107,7 +107,7 @@ class BaseRobot:
             self.left_manipulator = SingleManipulator(
                 prim_path=f"/World/{self.name}_left_arm",
                 name=f"{self.name}_left_arm",
-                end_effector_prim_name='gripper_base',
+                end_effector_prim_path=left_eef_path,
                 gripper=left_griper,
             )
             joints_default_positions = np.zeros(8)
@@ -148,7 +148,7 @@ class BaseRobot:
             self.right_manipulator = SingleManipulator(
                 prim_path=f"/World/{self.name}_right_arm",
                 name=f"{self.name}_right_arm",
-                end_effector_prim_name='gripper_base',
+                end_effector_prim_path=right_eef_path,
                 gripper=right_griper,
             )
             joints_default_positions = np.zeros(8)

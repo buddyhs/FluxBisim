@@ -13,7 +13,6 @@
 # limitations under the License.
 """Isaac Sim environment wrapper driving a task, a robot and cameras."""
 
-import math
 import os
 from importlib import import_module
 
@@ -94,33 +93,30 @@ class IsaacsimEnv:
 
             # Translate pinhole intrinsics to Isaac Sim sensor parameters.
             # The sensor pixel size is fixed at 3 micrometres in this setup.
-            horizontal_aperture = 3 * 1e-3 * width
-            vertical_aperture = 3 * 1e-3 * height
-            focal_length_x = fx * 3 * 1e-3
-            focal_length_y = fy * 3 * 1e-3
+            # Isaac Sim 5.x expects focal length and apertures in meters.
+            horizontal_aperture = 3 * 1e-6 * width
+            vertical_aperture = 3 * 1e-6 * height
+            focal_length_x = fx * 3 * 1e-6
+            focal_length_y = fy * 3 * 1e-6
             focal_length = (focal_length_x + focal_length_y) / 2
 
-            # Isaac Sim expects focal length and apertures in units of cm.
-            camera.set_focal_length(focal_length / 10.0)
+            camera.set_focal_length(focal_length)
             # Focus distance is in meters.
             camera.set_focus_distance(0.3)
-            # f-stop is expressed in Isaac Sim units (f-number times 100).
-            camera.set_lens_aperture(2.0 * 100.0)
-            camera.set_horizontal_aperture(horizontal_aperture / 10.0)
-            camera.set_vertical_aperture(vertical_aperture / 10.0)
+            # f-stop (unitless).
+            camera.set_lens_aperture(2.0)
+            camera.set_horizontal_aperture(horizontal_aperture)
+            camera.set_vertical_aperture(vertical_aperture)
             # Clipping range is in meters.
             camera.set_clipping_range(0.01, 1.0e2)
 
-            # Configure a rational polynomial projection so that off-center
-            # principal points (cx, cy) are respected. Distortion coefficients
-            # are zero to keep the image undistorted.
-            diagonal = 2 * math.sqrt(
-                max(cx, width - cx)**2 + max(cy, height - cy)**2)
-            diagonal_fov = 2 * math.atan2(diagonal, fx + fy) * 180 / math.pi
-            camera.set_projection_type('fisheyePolynomial')
-            camera.set_rational_polynomial_properties(width, height, cx, cy,
-                                                      diagonal_fov,
-                                                      np.zeros((8)))
+            # Use the OpenCV pinhole model directly (replaces the deprecated
+            # set_rational_polynomial_properties).  Zero distortion coefficients
+            # keep the image undistorted while respecting off-centre principal
+            # points.
+            camera.set_opencv_pinhole_properties(
+                cx=cx, cy=cy, fx=fx, fy=fy,
+                pinhole=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
             self.cameras.append(camera)
 
     def _setup_environment(self):
@@ -189,8 +185,13 @@ class IsaacsimEnv:
 
         for cam in self.cameras:
             try:
-                obs[cam.name] = cam.get_current_frame()['rgba'][:, :, :3].copy(
-                )
+                # Isaac Sim 5.x: use get_rgb() instead of
+                # get_current_frame()['rgba'] which no longer exists.
+                frame = cam.get_rgb()
+                if frame is not None:
+                    obs[cam.name] = frame.copy()
+                else:
+                    obs[cam.name] = None
             except Exception as e:
                 print(f"Failed to fetch frame from camera {cam.name}: {e}")
                 # Fall back to an empty observation when frame retrieval fails.
